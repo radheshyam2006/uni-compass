@@ -1,0 +1,55 @@
+# Render Blueprint for the UniCompass backend: API (+ background workers), Postgres and Redis.
+# The Next.js frontend is deployed separately on Vercel — see docs/DEPLOYMENT.md.
+#
+# Secrets use `sync: false`: Render asks for them in the dashboard on first deploy, so none live in git.
+
+services:
+  - type: web
+    name: unicompass-api
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .            # repo root: the image also needs ./mcp-server
+    plan: starter               # always-on; the free plan sleeps, which would stop the workers
+    healthCheckPath: /health
+    # Start command comes from backend/Dockerfile (it reads $PORT, which Render sets).
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase: {name: unicompass-db, property: connectionString}
+      - key: REDIS_URL
+        fromService: {type: keyvalue, name: unicompass-redis, property: connectionString}
+      - key: RATE_LIMIT_STORAGE_URI
+        fromService: {type: keyvalue, name: unicompass-redis, property: connectionString}
+      - key: SECRET_KEY
+        generateValue: true     # JWT signing key; changing it signs everyone out
+      - key: RUN_WORKERS_IN_API   # feed refresh, ingestion, embeddings, missions run inside this one service
+        value: "true"
+      - key: RUN_MIGRATIONS_ON_STARTUP
+        value: "true"
+      - key: AGENT_PROVIDER
+        value: groq
+      - key: EMBEDDINGS_ENABLED   # the embedding model needs more than the 512 MB Starter plan has (OOM crash loop).
+        value: "false"            # Set to "true" only after moving the API to a 2 GB+ plan.
+      # ── Set these in the Render dashboard (never commit them) ──
+      - {key: GROQ_API_KEY, sync: false}
+      - {key: ADMIN_EMAILS, sync: false}      # comma-separated emails that get admin access
+      - {key: SMTP_HOST, sync: false}
+      - {key: SMTP_PORT, sync: false}
+      - {key: SMTP_USER, sync: false}
+      - {key: SMTP_PASSWORD, sync: false}
+      - {key: SMTP_FROM, sync: false}
+      - {key: SMTP_STARTTLS, sync: false}
+      # Optional job-source keys (ADZUNA_APP_ID/KEY, JOOBLE_API_KEY, TAVILY_API_KEY, BRAVE_API_KEY) are not
+      # listed here: add them later in the dashboard (Environment tab) if you get keys. Without them those sources are skipped.
+
+  - type: keyvalue            # Redis: response cache, rate limits, live notifications
+    name: unicompass-redis
+    plan: free
+    ipAllowList: []           # reachable only from your other Render services
+
+databases:
+  - name: unicompass-db
+    databaseName: unicompass
+    user: unicompass
+    plan: basic-256mb         # the free Postgres plan is deleted after 30 days
+    postgresMajorVersion: "16"
+    ipAllowList: []           # private access only; the API connects over Render's internal network

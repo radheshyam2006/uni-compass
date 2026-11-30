@@ -1,0 +1,24 @@
+fastapi
+uvicorn[standard]
+sqlalchemy>=2.0,<2.1  # 2.1 switched the default postgresql:// driver to psycopg v3
+psycopg2-binary
+alembic
+feedparser
+redis
+python-jose[cryptography]
+passlib[bcrypt]
+python-multipart
+slowapi  # rate limiting for login, register and resume upload
+pymupdf
+google-genai
+fastembed  # local ONNX runtime for the sentence-transformers/all-MiniLM-L6-v2 embedding model
+pgvector
+websockets
+pydantic
+pydantic-settings
+httpx
+python-dotenv
+bcrypt==4.0.1
+pytest
+anthropic  # Compass Agent with AGENT_PROVIDER=anthropic
+-e ../mcp-server  # agent tools: the UniCompass MCP server, run in-process (path relative to backend/)

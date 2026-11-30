@@ -1,0 +1,186 @@
+"use client";
+
+import { useEffect, useState, Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
+import { AuthRequestError, login } from "@/lib/authSession";
+import { clearProfileCache } from "@/lib/useProfile";
+import { useScrubCredentialsFromUrl } from "@/lib/useScrubCredentialsFromUrl";
+
+function LoginForm() {
+    const router = useRouter();
+    const searchParams = useSearchParams();
+    const justRegistered = searchParams.get("registered") === "true";
+
+    const [formData, setFormData] = useState({ email: "", password: "" });
+    const [error, setError] = useState("");
+    const [loading, setLoading] = useState(false);
+    // Until the page is interactive, a submit would be a native form post; keep the button off.
+    const [ready, setReady] = useState(false);
+    useEffect(() => setReady(true), []);
+    useScrubCredentialsFromUrl();
+
+    const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        setFormData({ ...formData, [e.target.name]: e.target.value });
+    };
+
+    const handleSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setError("");
+        setLoading(true);
+
+        try {
+            // Clear any previous account's profile from the in-memory singleton
+            // BEFORE signing in, so account A's cached skills never leak into
+            // account B's session.
+            clearProfileCache();
+
+            // The server sets the httpOnly session cookie; no token reaches this script.
+            await login(formData.email, formData.password);
+
+            router.push("/feed");
+        } catch (err: unknown) {
+            setError(err instanceof AuthRequestError ? err.message : "Login failed. Please try again.");
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    return (
+        <div className="min-h-screen bg-slate-50 flex items-center justify-center px-4 py-12">
+            {/* Background effects */}
+            <div className="fixed inset-0 overflow-hidden pointer-events-none">
+                <div className="absolute top-1/3 -right-1/4 w-96 h-96 bg-indigo-100 rounded-full blur-3xl" />
+                <div className="absolute bottom-1/3 -left-1/4 w-96 h-96 bg-sky-100 rounded-full blur-3xl" />
+            </div>
+
+            <div className="relative w-full max-w-md">
+                {/* Header */}
+                <div className="text-center mb-8">
+                    <Link href="/" className="inline-flex items-center gap-2 mb-6">
+                        <div className="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center text-white font-bold text-lg shadow-sm">
+                            U
+                        </div>
+                        <span className="text-2xl font-bold text-slate-900">
+                            UniCompass
+                        </span>
+                    </Link>
+                    <h1 className="text-3xl font-bold text-slate-900 mb-2">Welcome Back</h1>
+                    <p className="text-slate-600">Sign in to your account</p>
+                </div>
+
+                {/* Form Card */}
+                <div className="bg-white border border-slate-200 rounded-2xl p-8 shadow-sm">
+                    {justRegistered && (
+                        <div className="mb-6 p-4 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm">
+                            Account created successfully! Please sign in.
+                        </div>
+                    )}
+
+                    {error && (
+                        <div className="mb-6 p-4 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm">
+                            {error}
+                        </div>
+                    )}
+
+                    <form method="post" action="/login" onSubmit={handleSubmit} className="space-y-5">
+                        <div>
+                            <label
+                                htmlFor="email"
+                                className="block text-sm font-medium text-slate-700 mb-1.5"
+                            >
+                                Email
+                            </label>
+                            <input
+                                id="email"
+                                name="email"
+                                type="email"
+                                required
+                                autoComplete="email"
+                                value={formData.email}
+                                onChange={handleChange}
+                                className="w-full px-4 py-3 rounded-lg bg-white border border-slate-300 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-500 transition-all"
+                                placeholder="you@example.com"
+                            />
+                        </div>
+
+                        <div>
+                            <label
+                                htmlFor="password"
+                                className="block text-sm font-medium text-slate-700 mb-1.5"
+                            >
+                                Password
+                            </label>
+                            <input
+                                id="password"
+                                name="password"
+                                type="password"
+                                required
+                                autoComplete="current-password"
+                                value={formData.password}
+                                onChange={handleChange}
+                                className="w-full px-4 py-3 rounded-lg bg-white border border-slate-300 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-500 transition-all"
+                                placeholder="••••••••"
+                            />
+                        </div>
+
+                        <button
+                            type="submit"
+                            disabled={loading || !ready}
+                            className="w-full py-3 px-4 rounded-lg font-semibold text-white bg-indigo-600 hover:bg-indigo-500 transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                        >
+                            {loading ? (
+                                <span className="inline-flex items-center gap-2">
+                                    <svg
+                                        className="animate-spin h-4 w-4"
+                                        viewBox="0 0 24 24"
+                                    >
+                                        <circle
+                                            className="opacity-25"
+                                            cx="12"
+                                            cy="12"
+                                            r="10"
+                                            stroke="currentColor"
+                                            strokeWidth="4"
+                                            fill="none"
+                                        />
+                                        <path
+                                            className="opacity-75"
+                                            fill="currentColor"
+                                            d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
+                                        />
+                                    </svg>
+                                    Signing in...
+                                </span>
+                            ) : (
+                                "Sign In"
+                            )}
+                        </button>
+                    </form>
+
+                    <p className="mt-6 text-center text-sm text-slate-600">
+                        Don&apos;t have an account?{" "}
+                        <Link
+                            href="/register"
+                            className="text-indigo-600 hover:text-indigo-500 font-medium transition-colors"
+                        >
+                            Create one
+                        </Link>
+                    </p>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+export default function LoginPage() {
+    return (
+        <Suspense fallback={
+            <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+                <div className="text-slate-700">Loading...</div>
+            </div>
+        }>
+            <LoginForm />
+        </Suspense>
+    );
+}
